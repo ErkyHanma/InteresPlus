@@ -1,11 +1,12 @@
 "use client";
 
-import { flow_Circular, karla, montserrat } from "@/lib/fonts";
+import { flow_Circular } from "@/lib/fonts";
 import Image from "next/image";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ContactFormSchema } from "@/lib/validations";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -17,7 +18,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import useWeb3Forms from "@web3forms/react";
 
 const Contact = () => {
@@ -30,37 +31,76 @@ const Contact = () => {
     },
   });
 
-  const [isSuccess, setIsSuccess] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
+  const [status, setStatus] = useState<{
+    kind: "success" | "error";
+    message: string;
+  } | null>(null);
 
-  const { submit: onSubmit } = useWeb3Forms({
+  const { submit: sendMessage } = useWeb3Forms({
     access_key: process.env.NEXT_PUBLIC_KEY || "",
     settings: {
       from_name: "Interes-plus",
       subject: "New Contact Message from your Website",
     },
-    onSuccess: (msg, data) => {
-      setIsSuccess(true);
-      setResult(msg);
+    onSuccess: () => {
+      setStatus({
+        kind: "success",
+        message: "¡Gracias! Tu mensaje se envió correctamente.",
+      });
       form.reset();
     },
-    onError: (msg, data) => {
-      setIsSuccess(false);
-      setResult(msg);
+    onError: () => {
+      setStatus({
+        kind: "error",
+        message:
+          "No pudimos enviar tu mensaje. Inténtalo de nuevo en unos minutos.",
+      });
     },
   });
 
+  const handleSubmit = async (values: z.infer<typeof ContactFormSchema>) => {
+    setStatus(null);
+
+    try {
+      await sendMessage(values);
+    } catch {
+      setStatus({
+        kind: "error",
+        message:
+          "No pudimos conectar con el servicio. Revisa tu conexión e inténtalo de nuevo.",
+      });
+    }
+  };
+
+  const isSubmitting = form.formState.isSubmitting;
+
+  const handleDescriptionKeyDown = (
+    event: KeyboardEvent<HTMLTextAreaElement>,
+  ) => {
+    if (event.key !== "Enter" || event.shiftKey || isSubmitting) return;
+
+    event.preventDefault();
+
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+
+    event.currentTarget.form?.requestSubmit();
+  };
+
   return (
-    <section className="flex h-screen items-center gap-16 px-8 md:justify-center">
+    <section className="flex min-h-dvh items-center justify-center gap-8 px-8 pb-12 pt-24 md:gap-12 lg:gap-16 lg:pb-16">
       <div className="flex w-full max-w-[600px] flex-col">
-        <p className="text-4xl font-bold xl:text-5xl">Message Us</p>
+        <h1 id="contact-heading" className="text-4xl font-bold xl:text-5xl">
+          Message Us
+        </h1>
         <div className={`${flow_Circular.className} pl-1 text-[#ec600a]`}>
           .....................
         </div>
 
         <Form {...form}>
           <form
-            onSubmit={form.handleSubmit(onSubmit)}
+            aria-labelledby="contact-heading"
+            noValidate
+            onSubmit={form.handleSubmit(handleSubmit)}
             className="mt-2 space-y-8 pr-2 lg:pr-8"
           >
             <FormField
@@ -70,7 +110,14 @@ const Contact = () => {
                 <FormItem>
                   <FormLabel>Nombre</FormLabel>
                   <FormControl>
-                    <Input placeholder="John joe" {...field} />
+                    <Input
+                      className="min-h-11 text-base md:min-h-0 md:text-sm"
+                      placeholder="John joe"
+                      autoComplete="name"
+                      enterKeyHint="send"
+                      required
+                      {...field}
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -84,7 +131,19 @@ const Contact = () => {
                 <FormItem>
                   <FormLabel>Correo</FormLabel>
                   <FormControl>
-                    <Input placeholder="Johndoe@gmail.com" {...field} />
+                    <Input
+                      className="min-h-11 text-base md:min-h-0 md:text-sm"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      placeholder="Johndoe@gmail.com"
+                      enterKeyHint="send"
+                      required
+                      {...field}
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -96,20 +155,52 @@ const Contact = () => {
               name="descripcion"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>¿Tienes algo que decirnos?</FormLabel>
+                  <div className="flex items-center justify-between gap-2">
+                    <FormLabel>¿Tienes algo que decirnos?</FormLabel>
+                    <span className="text-xs text-muted-foreground">
+                      {`${field.value.length}/200`}
+                    </span>
+                  </div>
                   <FormControl>
-                    <Textarea placeholder="Great Job!" {...field} />
+                    <Textarea
+                      className="text-base md:text-sm"
+                      placeholder="Great Job!"
+                      maxLength={200}
+                      enterKeyHint="send"
+                      {...field}
+                      onKeyDown={handleDescriptionKeyDown}
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
-            <Button
-              className="text-md self-start rounded-lg bg-[#ec600a] px-7 py-5 font-bold text-white"
-              type="submit"
-            >
-              Submit
-            </Button>
+
+            <div className="flex flex-col gap-3">
+              <Button
+                className="h-auto min-h-11 min-w-44 self-start rounded-lg bg-[#ec600a] px-7 py-3 text-base font-bold text-white hover:bg-[#d95808]"
+                type="submit"
+                disabled={isSubmitting}
+                aria-busy={isSubmitting}
+              >
+                {isSubmitting ? "Enviando..." : "Enviar mensaje"}
+              </Button>
+
+              <p
+                role="status"
+                aria-live="polite"
+                className={cn(
+                  "rounded-md border px-4 py-3 text-sm font-medium",
+                  status?.kind === "error" &&
+                    "border-red-200 bg-red-50 text-red-700",
+                  status?.kind === "success" &&
+                    "border-green-200 bg-green-50 text-green-700",
+                  !status && "sr-only",
+                )}
+              >
+                {status?.message}
+              </p>
+            </div>
           </form>
         </Form>
       </div>
@@ -128,14 +219,3 @@ const Contact = () => {
 };
 
 export default Contact;
-
-{
-  /* <section
-        className={`w-full h-full flex flex-col items-center py-20 bg-gray-200 ${montserrat.className}`}
-      >
-        <p className={`text-5xl font-bold mb-16 ${montserrat.className} `}>
-          Get In touch!
-        </p>
-        <ContactInfo />
-      </section> */
-}
